@@ -1,4 +1,9 @@
-const RAW_API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const RAW_API_BASE = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? 'https://dpis.onrender.com' : '')
+)
+  .trim()
+  .replace(/\/+$/, '');
 const API_BASE =
   RAW_API_BASE && !/^https?:\/\//i.test(RAW_API_BASE)
     ? `https://${RAW_API_BASE}`
