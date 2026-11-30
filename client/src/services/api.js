@@ -44,6 +44,10 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  logout: () =>
+    request('/api/auth/logout', {
+      method: 'POST',
+    }),
   register: (payload) =>
     request('/api/auth/register', {
       method: 'POST',
@@ -180,4 +184,40 @@ export const profileApi = {
       body: JSON.stringify(payload),
     }),
   getById: (targetId) => request(`/api/profile/${encodeURIComponent(targetId)}`),
+};
+
+export const notificationApi = {
+  getConfig: () => request('/api/notifications/config'),
+  updatePreferences: (payload) =>
+    request('/api/notifications/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  createTelegramLink: () =>
+    request('/api/notifications/telegram/link-code', {
+      method: 'POST',
+    }),
+  verifyTelegramLink: () =>
+    request('/api/notifications/telegram/verify', {
+      method: 'POST',
+    }),
+  disconnectTelegram: () =>
+    request('/api/notifications/telegram', {
+      method: 'DELETE',
+    }),
+  subscribePush: (subscription) =>
+    request('/api/notifications/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ subscription }),
+    }),
+  unsubscribePush: (endpoint) =>
+    request('/api/notifications/push/unsubscribe', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint }),
+    }),
+  sendTest: (channel = 'ALL') =>
+    request('/api/notifications/test', {
+      method: 'POST',
+      body: JSON.stringify({ channel }),
+    }),
 };

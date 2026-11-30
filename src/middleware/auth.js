@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { markUserActive } = require('../utils/presence');
 
 const verifyToken = (req, res, next) => {
     const authHeader = req.headers.authorization;
@@ -12,6 +13,9 @@ const verifyToken = (req, res, next) => {
     try {
         const decoded = jwt.verify(token, process.env.JWT_SECRET);
         req.user = decoded;
+        if (decoded?.userId) {
+            markUserActive(decoded.userId);
+        }
         next();
     } catch (err) {
         return res.status(401).json({ message: 'Token is invalid or expired' });

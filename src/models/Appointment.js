@@ -97,6 +97,14 @@ const appointmentSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+        sessionNotifiedAt: {
+            type: Date,
+            default: null,
+        },
+        reminderSentAt: {
+            type: Date,
+            default: null,
+        },
         rescheduleHistory: [
             {
                 previousDate: String,

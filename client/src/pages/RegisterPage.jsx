@@ -61,6 +61,7 @@ export default function RegisterPage() {
   const [checkingDomain, setCheckingDomain] = useState(false);
 
   const [inviteCode, setInviteCode] = useState('');
+  const [emailNotifications, setEmailNotifications] = useState(true);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [created, setCreated] = useState(false);
@@ -122,6 +123,9 @@ export default function RegisterPage() {
 
       if (inviteCode.trim()) {
         payload.inviteCode = inviteCode.trim();
+      }
+      if (activeRole !== 'ADMIN') {
+        payload.emailNotifications = emailNotifications;
       }
 
       await register(payload);
@@ -315,6 +319,20 @@ export default function RegisterPage() {
               />
             </div>
           </div>
+
+          {(activeRole === 'USER' || activeRole === 'DOCTOR') && (
+            <label className="flex items-start gap-2.5 px-3 py-2.5 rounded-lg bg-surface-container-low dark:bg-on-primary-fixed text-xs text-on-surface-variant dark:text-tertiary-fixed-dim cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={emailNotifications}
+                onChange={(e) => setEmailNotifications(e.target.checked)}
+                className="mt-0.5 rounded border-outline-variant text-primary focus:ring-primary"
+              />
+              <span>
+                Receive free Email alerts for messages &amp; counseling sessions when offline (Telegram &amp; Browser Push can be linked after login in your Profile).
+              </span>
+            </label>
+          )}
 
           {activeRole === 'USER' && (
             <div className="flex flex-col gap-1.5">

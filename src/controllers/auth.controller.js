@@ -3,10 +3,11 @@ const jwt = require('jsonwebtoken');
 const UserIdentity = require('../models/UserIdentity');
 const Organization = require('../models/Organization');
 const { normalizeEmailDomain } = require('../utils/domain');
+const { markUserOffline } = require('../utils/presence');
 
 const register = async (req, res) => {
     try {
-        const { email, password, fullName, role, orgId, inviteCode } = req.body;
+        const { email, password, fullName, role, orgId, inviteCode, emailNotifications } = req.body;
 
         if (!email || !password || !fullName) {
             return res.status(400).json({ message: 'email, password, and fullName are required' });
@@ -82,6 +83,9 @@ const register = async (req, res) => {
             fullName,
             role: userRole,
             orgId: validOrgId,
+            notifications: {
+                emailEnabled: emailNotifications !== undefined ? Boolean(emailNotifications) : true,
+            },
         });
 
         if (userRole === 'DOCTOR') {
@@ -229,9 +233,17 @@ const getOrganizations = async (req, res) => {
     }
 };
 
+const logout = async (req, res) => {
+    if (req.user?.userId) {
+        markUserOffline(req.user.userId);
+    }
+    return res.json({ message: 'Logged out successfully' });
+};
+
 module.exports = {
     register,
     login,
+    logout,
     verifyInviteCode,
     checkEmailDomain,
     getOrganizations,

@@ -77,6 +77,9 @@ export default function MessagingDrawer({ isOpen, onClose, onUnreadChange }) {
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [bookingFeedback, setBookingFeedback] = useState({ type: '', text: '' });
   const [viewingProfileId, setViewingProfileId] = useState(null);
+  const [meetBusy, setMeetBusy] = useState(false);
+  const [manualMeetApptId, setManualMeetApptId] = useState('');
+  const [manualMeetUrl, setManualMeetUrl] = useState('');
 
   const dateStripRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -184,13 +187,15 @@ export default function MessagingDrawer({ isOpen, onClose, onUnreadChange }) {
     setBookingFeedback({ type: '', text: '' });
     setSelectedSlot('');
     setViewingProfileId(null);
+    setManualMeetApptId('');
+    setManualMeetUrl('');
   }, [selectedPartnerId]);
 
   useEffect(() => {
-    if (isOpen && isStudent && showBookPanel && selectedPartnerId) {
-      loadSpecificDoctorSlots(bookingDate, selectedPartnerId);
-    }
-  }, [isOpen, isStudent, showBookPanel, selectedPartnerId, bookingDate]);
+    if (!isOpen || !showBookPanel || !selectedPartnerId) return;
+    const targetDocId = isStudent ? selectedPartnerId : user?.id || user?._id || 'me';
+    loadSpecificDoctorSlots(bookingDate, targetDocId);
+  }, [isOpen, isStudent, showBookPanel, selectedPartnerId, bookingDate, user?.id, user?._id]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -220,33 +225,83 @@ export default function MessagingDrawer({ isOpen, onClose, onUnreadChange }) {
 
   const handleBookWithDoctor = async (e) => {
     e.preventDefault();
-    if (!selectedPartnerId || !selectedSlot || bookingSubmitting) return;
+    if (!selectedPartnerId || !selectedSlot || bookingSubmitting || !selectedThread) return;
     setBookingSubmitting(true);
     setBookingFeedback({ type: '', text: '' });
     try {
-      const data = await appointmentApi.bookAppointment({
-        date: bookingDate,
-        slot: selectedSlot,
-        doctorId: selectedPartnerId,
-        reason: bookingReason.trim() || 'Follow-up Counseling Session',
-        notes: bookingNotes.trim(),
-      });
+      const targetDocId = isStudent ? selectedPartnerId : user?.id || user?._id || 'me';
+      const data = isStudent
+        ? await appointmentApi.bookAppointment({
+            date: bookingDate,
+            slot: selectedSlot,
+            doctorId: selectedPartnerId,
+            reason: bookingReason.trim() || 'Follow-up Counseling Session',
+            notes: bookingNotes.trim(),
+          })
+        : await appointmentApi.doctorBookAppointment({
+            anonymousId: selectedThread.anonymousId,
+            date: bookingDate,
+            slot: selectedSlot,
+            reason: bookingReason.trim() || 'Clinical Follow-Up Session',
+            notes: bookingNotes.trim(),
+          });
+
       setBookingFeedback({
         type: 'success',
-        text: data.message || 'Follow-up session scheduled successfully.',
+        text: data.message || 'Session scheduled successfully.',
       });
       setBookingNotes('');
       setSelectedSlot('');
-      loadSpecificDoctorSlots(bookingDate, selectedPartnerId);
+      if (targetDocId) {
+        loadSpecificDoctorSlots(bookingDate, targetDocId);
+      }
       loadThreads(true);
       window.dispatchEvent(new CustomEvent('dpis:appointment-booked'));
     } catch (err) {
       setBookingFeedback({
         type: 'error',
-        text: err.message || 'Failed to book session with this clinician',
+        text: err.message || 'Failed to schedule session',
       });
     } finally {
       setBookingSubmitting(false);
+    }
+  };
+
+  const handleDoctorStartMeetFromChat = async (appt, customLink = '') => {
+    if (!appt?._id || meetBusy) return;
+    if (!customLink && appt.meetingStatus === 'LIVE' && appt.meetingLink) {
+      window.open(appt.meetingLink, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    setMeetBusy(true);
+    setBookingFeedback({ type: '', text: '' });
+    try {
+      const payload = customLink ? { meetingLink: customLink } : {};
+      const res = await appointmentApi.startMeeting(appt._id, payload);
+      setManualMeetApptId('');
+      setManualMeetUrl('');
+      const joinUrl = res?.hostJoinLink || res?.appointment?.meetingLink;
+      if (joinUrl) {
+        window.open(joinUrl, '_blank', 'noopener,noreferrer');
+      }
+      setBookingFeedback({
+        type: 'success',
+        text: res?.message || 'Google Meet session is LIVE! Student can now join from their dashboard.',
+      });
+      loadThreads(true);
+      window.dispatchEvent(new CustomEvent('dpis:appointment-booked'));
+    } catch (err) {
+      if (err?.data?.code === 'GOOGLE_NOT_CONNECTED') {
+        setManualMeetApptId(appt._id);
+        setManualMeetUrl(appt.meetingLink || '');
+      } else {
+        setBookingFeedback({
+          type: 'error',
+          text: err.message || 'Failed to start Google Meet session',
+        });
+      }
+    } finally {
+      setMeetBusy(false);
     }
   };
 
@@ -488,43 +543,121 @@ export default function MessagingDrawer({ isOpen, onClose, onUnreadChange }) {
                     </p>
                   </button>
 
-                  {isStudent && (
-                    <button
-                      type="button"
-                      onClick={() => setShowBookPanel((prev) => !prev)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                        showBookPanel
-                          ? 'bg-primary-fixed dark:bg-primary-container text-stone-900 dark:text-white border border-primary/40'
-                          : 'bg-[#33452f] hover:bg-[#4a5d45] dark:bg-[#3f573a] dark:hover:bg-[#4e6b48] text-white'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[16px]">event_available</span>
-                      <span>{showBookPanel ? 'Hide Scheduling' : 'Schedule Session'}</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowBookPanel((prev) => !prev)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      showBookPanel
+                        ? 'bg-primary-fixed dark:bg-primary-container text-stone-900 dark:text-white border border-primary/40'
+                        : 'bg-[#33452f] hover:bg-[#4a5d45] dark:bg-[#3f573a] dark:hover:bg-[#4e6b48] text-white'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[16px]">event_available</span>
+                    <span>
+                      {showBookPanel
+                        ? 'Hide Scheduling'
+                        : isStudent
+                        ? 'Schedule Session'
+                        : selectedThread.upcomingAppointment
+                        ? 'Session & Meet'
+                        : 'Start / Schedule Session'}
+                    </span>
+                  </button>
                 </div>
 
-                {/* Collapsible Follow-Up Scheduling Panel for This Specific Previous Doctor */}
-                {isStudent && showBookPanel && (
+                {/* Collapsible Follow-Up Scheduling & Session Panel (Student or Doctor with prior interaction) */}
+                {showBookPanel && (
                   <div className="p-4 border-b border-outline-variant/60 bg-surface-container-low/70 dark:bg-surface-container flex flex-col gap-3 max-h-[58%] overflow-y-auto">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h4 className="font-label-lg text-xs font-bold text-on-surface dark:text-inverse-on-surface">
-                          Book Follow-Up with Dr. {selectedThread.doctor?.fullName}
+                          {isStudent
+                            ? `Book Follow-Up with Dr. ${selectedThread.doctor?.fullName}`
+                            : `Schedule or Start Session with ${getPartnerDisplayName(selectedThread)}`}
                         </h4>
                         <p className="text-[11px] text-on-surface-variant dark:text-tertiary-fixed-dim">
-                          Only shows slots where Dr. {selectedThread.doctor?.fullName} is free.
+                          {isStudent
+                            ? `Only shows slots where Dr. ${selectedThread.doctor?.fullName} is free.`
+                            : `Available because you have shared prior counseling interaction (${selectedThread.anonymousId}).`}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={handleGoToRandomBooking}
-                        className="text-[11px] font-semibold text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-[14px]">shuffle</span>
-                        <span>Prefer a random new doctor? Use Counseling Calendar</span>
-                      </button>
+                      {isStudent && (
+                        <button
+                          type="button"
+                          onClick={handleGoToRandomBooking}
+                          className="text-[11px] font-semibold text-primary dark:text-primary-fixed-dim hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-[14px]">shuffle</span>
+                          <span>Prefer a random new doctor? Use Counseling Calendar</span>
+                        </button>
+                      )}
                     </div>
+
+                    {/* Doctor Active Upcoming Session Quick Launch Bar */}
+                    {!isStudent && selectedThread.upcomingAppointment && (
+                      <div className="p-3 rounded-xl bg-surface-container-lowest dark:bg-tertiary border border-outline-variant/60 flex flex-col gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs">
+                            <span className="font-bold text-on-surface dark:text-inverse-on-surface">
+                              Upcoming Session: {selectedThread.upcomingAppointment.date} · {selectedThread.upcomingAppointment.slot}
+                            </span>
+                            <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/10 text-primary dark:text-primary-fixed-dim">
+                              {selectedThread.upcomingAppointment.meetingStatus === 'LIVE' ? 'LIVE MEET' : selectedThread.upcomingAppointment.status}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={meetBusy}
+                            onClick={() => handleDoctorStartMeetFromChat(selectedThread.upcomingAppointment)}
+                            className="px-3 py-1.5 rounded-lg bg-[#33452f] hover:bg-[#4a5d45] disabled:opacity-50 dark:bg-[#3f573a] dark:hover:bg-[#4e6b48] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">videocam</span>
+                            <span>
+                              {meetBusy
+                                ? 'Starting...'
+                                : selectedThread.upcomingAppointment.meetingStatus === 'LIVE'
+                                ? 'Rejoin Meet as Host'
+                                : 'Start Google Meet Now'}
+                            </span>
+                          </button>
+                        </div>
+
+                        {manualMeetApptId === selectedThread.upcomingAppointment._id && (
+                          <div className="pt-2 border-t border-outline-variant/40 flex flex-col gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-on-surface-variant dark:text-tertiary-fixed-dim">
+                              <span>Launch Google Meet as Host, then paste the room link below to share with the student:</span>
+                              <a
+                                href="https://meet.google.com/new"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-2 py-1 rounded bg-surface-container-high dark:bg-surface-container text-primary dark:text-primary-fixed-dim font-semibold hover:underline"
+                              >
+                                Launch New Meet Tab ↗
+                              </a>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={manualMeetUrl}
+                                onChange={(e) => setManualMeetUrl(e.target.value)}
+                                placeholder="https://meet.google.com/xxx-yyyy-zzz"
+                                className="flex-1 px-2.5 py-1.5 rounded-lg bg-surface-container-low dark:bg-surface-container border border-outline-variant/60 text-xs text-on-surface dark:text-inverse-on-surface"
+                              />
+                              <button
+                                type="button"
+                                disabled={!manualMeetUrl.trim() || meetBusy}
+                                onClick={() =>
+                                  handleDoctorStartMeetFromChat(selectedThread.upcomingAppointment, manualMeetUrl)
+                                }
+                                className="px-3 py-1.5 rounded-lg bg-[#33452f] hover:bg-[#4a5d45] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                              >
+                                Go Live
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     {bookingFeedback.text && (
                       <div
@@ -596,7 +729,7 @@ export default function MessagingDrawer({ isOpen, onClose, onUnreadChange }) {
                     >
                       {COUNSELING_SLOTS.map((slotDef) => {
                         const match = doctorSlots.find((s) => s.slot === slotDef.slot);
-                        const isAvailable = match ? match.available : false;
+                        const isAvailable = match ? Boolean(match.isAvailable) : false;
                         const isPicked = selectedSlot === slotDef.slot;
                         return (
                           <button

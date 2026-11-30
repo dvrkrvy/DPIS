@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { profileApi } from '../services/api';
+import NotificationSettingsPanel from './NotificationSettingsPanel';
 
 const resizeImageToDataUrl = (file, maxSize = 320) =>
   new Promise((resolve, reject) => {
@@ -351,6 +352,21 @@ export default function ProfileEditModal({ isOpen, onClose, onSaved }) {
                   </select>
                 </div>
               </div>
+
+              <NotificationSettingsPanel
+                onFeedback={({ type, text }) => {
+                  if (type === 'success') {
+                    setError('');
+                    setSuccess(text);
+                  } else if (type === 'error') {
+                    setSuccess('');
+                    setError(text);
+                  } else {
+                    setError('');
+                    setSuccess('');
+                  }
+                }}
+              />
 
               {/* Student Limited Fields vs Doctor Rich Clinical Fields */}
               {!isDoctor ? (

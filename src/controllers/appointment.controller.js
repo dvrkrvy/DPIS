@@ -9,6 +9,7 @@ const {
     normalizeGoogleMeetUrl,
     buildHostJoinUrl,
 } = require('../services/googleMeet.service');
+const { notifyUserIfOffline } = require('../services/notification.service');
 
 const COUNSELING_SLOTS = [
     { id: 'slot-1', slot: '17:00-17:25', start: '17:00', end: '17:25', label: '05:00 PM – 05:25 PM' },
@@ -30,10 +31,20 @@ const getSlotAvailability = async (req, res) => {
         // Active appointments in scheduled/rescheduled status
         const activeStatuses = ['SCHEDULED', 'RESCHEDULED'];
 
-        if (doctorId) {
+        const resolvedDoctorId =
+            doctorId === 'me' && req.user?.role === 'DOCTOR'
+                ? req.user.userId
+                : doctorId && doctorId !== 'undefined' && doctorId !== 'null'
+                ? doctorId
+                : null;
+
+        if (resolvedDoctorId) {
+            if (!mongoose.Types.ObjectId.isValid(resolvedDoctorId)) {
+                return res.status(400).json({ message: 'Invalid doctorId parameter' });
+            }
             // Check availability for this specific doctor only
             const bookedAppts = await Appointment.find({
-                doctorId,
+                doctorId: resolvedDoctorId,
                 date,
                 status: { $in: activeStatuses },
             }).select('slot');
@@ -52,7 +63,7 @@ const getSlotAvailability = async (req, res) => {
 
             return res.json({
                 date,
-                doctorId,
+                doctorId: resolvedDoctorId,
                 slots,
             });
         }
@@ -210,6 +221,15 @@ const bookAppointment = async (req, res) => {
             notes: notes || '',
         });
 
+        console.info(`[DPIS Appointment] Booked session ${appt._id} by STUDENT (${student.anonymousId}) -> Doctor ${selectedDoctor._id} on ${date} (${slot})`);
+
+        notifyUserIfOffline({
+            userId: selectedDoctor._id,
+            category: 'SESSION_BOOKED',
+            title: 'New Counseling Session Booked',
+            body: `Student ${student.anonymousId} booked a counseling session on ${date} (${slotInfo.label}).`,
+        });
+
         return res.status(201).json({
             message: doctorId
                 ? `Session booked with Dr. ${selectedDoctor.fullName}`
@@ -263,6 +283,20 @@ const doctorBookAppointment = async (req, res) => {
             initiatedBy: 'DOCTOR',
             reason: reason || 'Clinical Triage Intervention',
             notes: notes || '',
+        });
+
+        const docUser = await UserIdentity.findById(req.user.userId).select('fullName').lean();
+        const docLabel = docUser?.fullName ? `Dr. ${docUser.fullName}` : 'your DPIS clinician';
+        console.info(`[DPIS Appointment] Booked session ${appt._id} by DOCTOR -> Student ${student.anonymousId} on ${date} (${slot})`);
+        notifyUserIfOffline({
+            userId: student._id,
+            category: 'SESSION_BOOKED',
+            title: 'New Counseling Session Scheduled',
+            body: `${docLabel} scheduled a confidential counseling session on ${date} (${slotInfo.label}). Open DPIS to view or reschedule.`,
+        }).then((notifRes) => {
+            if (notifRes?.dispatched) {
+                Appointment.updateOne({ _id: appt._id }, { $set: { sessionNotifiedAt: new Date() } }).catch(() => {});
+            }
         });
 
         return res.status(201).json({
@@ -332,6 +366,26 @@ const rescheduleAppointment = async (req, res) => {
         appt.status = 'RESCHEDULED';
 
         await appt.save();
+
+        console.info(`[DPIS Appointment] Rescheduled session ${appt._id} by ${req.user.role} (${appt.anonymousId}) -> ${date} (${slot})`);
+
+        if (isDoctor) {
+            const docUser = await UserIdentity.findById(req.user.userId).select('fullName').lean();
+            const docLabel = docUser?.fullName ? `Dr. ${docUser.fullName}` : 'your DPIS clinician';
+            notifyUserIfOffline({
+                userId: appt.studentId,
+                category: 'SESSION_RESCHEDULED',
+                title: 'Counseling Session Rescheduled',
+                body: `${docLabel} rescheduled your counseling session to ${date} (${slotInfo.label}). Open DPIS for details.`,
+            });
+        } else {
+            notifyUserIfOffline({
+                userId: appt.doctorId,
+                category: 'SESSION_RESCHEDULED',
+                title: 'Student Rescheduled Session',
+                body: `Student ${appt.anonymousId} rescheduled their session to ${date} (${slotInfo.label}).`,
+            });
+        }
 
         return res.json({
             message: 'Appointment rescheduled successfully',
@@ -441,6 +495,17 @@ const updateAppointmentStatus = async (req, res) => {
         }
         await appt.save();
 
+        console.info(`[DPIS Appointment] Session ${appt._id} status updated to ${status} by DOCTOR`);
+
+        if (status === 'CANCELLED') {
+            notifyUserIfOffline({
+                userId: appt.studentId,
+                category: 'SESSION_CANCELLED',
+                title: 'Counseling Session Cancelled',
+                body: `Your counseling session on ${appt.date} (${appt.slot}) has been cancelled. Visit DPIS to book a new slot if needed.`,
+            });
+        }
+
         return res.json({
             message: `Appointment marked as ${status}`,
             appointment: appt,
@@ -468,8 +533,9 @@ const startAppointmentMeeting = async (req, res) => {
             return res.status(400).json({ message: 'Cannot start a meeting for a cancelled appointment' });
         }
 
-        const doctorDoc = await UserIdentity.findById(req.user.userId).select('googleAuth.email').lean();
+        const doctorDoc = await UserIdentity.findById(req.user.userId).select('fullName googleAuth.email').lean();
         const fallbackHostEmail = doctorDoc?.googleAuth?.email || '';
+        const doctorDisplayName = doctorDoc?.fullName ? `Dr. ${doctorDoc.fullName}` : 'Your DPIS clinician';
 
         // Path A: Doctor attached a newly launched instant Google Meet link (or replaced an existing one)
         if (rawLink && String(rawLink).trim()) {
@@ -490,6 +556,14 @@ const startAppointmentMeeting = async (req, res) => {
                 appt.meetingHostEmail = fallbackHostEmail;
             }
             await appt.save();
+            console.info(`[DPIS Google Meet] Session ${appt._id} LIVE (${appt.meetingLink})`);
+
+            notifyUserIfOffline({
+                userId: appt.studentId,
+                category: 'MEETING_LIVE',
+                title: 'Counseling Google Meet is LIVE',
+                body: `${doctorDisplayName} started your live counseling Meet (${appt.meetingLink}). Open DPIS or join directly now.`,
+            });
 
             const hostJoinLink = buildHostJoinUrl(appt.meetingLink, appt.meetingHostEmail || fallbackHostEmail);
             return res.json({
@@ -511,6 +585,14 @@ const startAppointmentMeeting = async (req, res) => {
             appt.meetingStartedAt = appt.meetingStartedAt || new Date();
             appt.meetingEndedAt = null;
             await appt.save();
+            console.info(`[DPIS Google Meet] Session ${appt._id} LIVE (${appt.meetingLink})`);
+
+            notifyUserIfOffline({
+                userId: appt.studentId,
+                category: 'MEETING_LIVE',
+                title: 'Counseling Google Meet is LIVE',
+                body: `${doctorDisplayName} resumed your live counseling Meet (${appt.meetingLink}). Open DPIS or join directly now.`,
+            });
 
             const hostJoinLink = buildHostJoinUrl(appt.meetingLink, appt.meetingHostEmail || fallbackHostEmail);
             return res.json({
@@ -554,6 +636,14 @@ const startAppointmentMeeting = async (req, res) => {
         appt.meetingStartedAt = new Date();
         appt.meetingEndedAt = null;
         await appt.save();
+        console.info(`[DPIS Google Meet] Session ${appt._id} LIVE (${appt.meetingLink})`);
+
+        notifyUserIfOffline({
+            userId: appt.studentId,
+            category: 'MEETING_LIVE',
+            title: 'Counseling Google Meet is LIVE',
+            body: `${doctorDisplayName} started your live counseling Meet (${appt.meetingLink}). Open DPIS or join directly now.`,
+        });
 
         const hostJoinLink = buildHostJoinUrl(appt.meetingLink, appt.meetingHostEmail);
         return res.json({

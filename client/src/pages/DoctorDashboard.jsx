@@ -197,6 +197,9 @@ export default function DoctorDashboard() {
     loadDoctorAppointments();
     loadGoogleStatus();
 
+    const handleApptUpdated = () => loadDoctorAppointments();
+    window.addEventListener('dpis:appointment-booked', handleApptUpdated);
+
     const params = new URLSearchParams(window.location.search);
     const gStatus = params.get('google');
     if (gStatus) {
@@ -214,6 +217,10 @@ export default function DoctorDashboard() {
       }
       window.history.replaceState({}, '', window.location.pathname);
     }
+
+    return () => {
+      window.removeEventListener('dpis:appointment-booked', handleApptUpdated);
+    };
   }, []);
 
   // When booking modal opens or booking date changes, fetch doctor's availability
@@ -222,7 +229,7 @@ export default function DoctorDashboard() {
     const fetchAvail = async () => {
       setLoadingBookingAvailability(true);
       try {
-        const doctorId = user?.id || user?._id;
+        const doctorId = user?.id || user?._id || 'me';
         const res = await appointmentApi.getAvailability({ date: bookingDate, doctorId });
         setBookingAvailability(res.slots || []);
       } catch (err) {

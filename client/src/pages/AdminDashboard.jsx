@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { adminApi } from '../services/api';
 import SeverityDonutChart from '../components/charts/SeverityDonutChart';
@@ -53,7 +54,16 @@ const getRecentMonths = () => {
   return list;
 };
 
-export default function AdminDashboard() {
+const ADMIN_PAGES = [
+  { id: 'overview', label: 'Overview', icon: 'dashboard', path: '/dashboard/overview' },
+  { id: 'counseling', label: 'Counseling & Treatment', icon: 'medical_services', path: '/dashboard/counseling' },
+  { id: 'well-being', label: 'Well-being Charts', icon: 'monitoring', path: '/dashboard/well-being' },
+  { id: 'reports', label: 'Executive Reports', icon: 'summarize', path: '/dashboard/reports' },
+  { id: 'screenings', label: 'Screenings & Profiles', icon: 'folder_shared', path: '/dashboard/screenings' },
+];
+
+export default function AdminDashboard({ activePage = 'overview' }) {
+  const validPage = ADMIN_PAGES.some((p) => p.id === activePage) ? activePage : 'overview';
   const { user, updateSession } = useAuth();
 
   const [checkingOrg, setCheckingOrg] = useState(true);
@@ -538,7 +548,8 @@ export default function AdminDashboard() {
   return (
     <div className="flex flex-col w-full">
       <div className="max-w-7xl w-full mx-auto px-6 lg:px-12 py-space-xl flex flex-col gap-space-xl">
-        {/* Privacy-First Banner */}
+        {/* Privacy-First Banner (Overview Page) */}
+        {validPage === 'overview' && (
         <section
           id="overview"
           className="w-full bg-surface-container-low dark:bg-tertiary rounded-xl p-space-md lg:px-space-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-md shadow-sm transition-colors"
@@ -569,6 +580,7 @@ export default function AdminDashboard() {
             Zero-PII Enforced
           </span>
         </section>
+        )}
 
         {error && (
           <div className="rounded-lg bg-error-container text-on-error-container px-space-md py-space-sm font-body-sm text-body-sm">
@@ -641,9 +653,142 @@ export default function AdminDashboard() {
           </div>
         </section>
 
+        {/* Dedicated Page Navigation Bar */}
+        <nav
+          aria-label="Admin dashboard sections"
+          className="flex flex-wrap items-center gap-2 p-2 rounded-xl bg-surface-container-low dark:bg-surface-container border border-outline-variant/50"
+        >
+          {ADMIN_PAGES.map((page) => {
+            const isCurrent = validPage === page.id;
+            return (
+              <Link
+                key={page.id}
+                to={page.path}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
+                  isCurrent
+                    ? 'bg-primary-fixed dark:bg-primary-container text-stone-900 dark:text-white border border-primary/40 dark:border-primary-fixed-dim/40 shadow-xs'
+                    : 'text-on-surface-variant dark:text-tertiary-fixed-dim hover:bg-surface-container-high dark:hover:bg-tertiary hover:text-on-surface dark:hover:text-inverse-on-surface'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[17px]">{page.icon}</span>
+                <span>{page.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Overview KPI Strip & Section Directory (Shown on Overview Page) */}
+        {validPage === 'overview' && (
+          <section className="flex flex-col gap-space-lg">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-space-md">
+              <div className="p-space-md rounded-xl bg-surface-container-lowest dark:bg-tertiary border border-outline-variant/50 shadow-xs">
+                <span className="font-label-sm text-[11px] font-bold text-on-surface-variant dark:text-tertiary-fixed-dim uppercase tracking-wider">
+                  Total Screenings
+                </span>
+                <div className="text-3xl font-bold text-on-surface dark:text-inverse-on-surface mt-1">
+                  {totalAssessments}
+                </div>
+                <span className="text-[11px] text-on-surface-variant dark:text-tertiary-fixed-dim">
+                  {distinctAdminProfiles.length} unique anonymous members
+                </span>
+              </div>
+              <div className="p-space-md rounded-xl bg-surface-container-lowest dark:bg-tertiary border border-outline-variant/50 shadow-xs">
+                <span className="font-label-sm text-[11px] font-bold text-on-surface-variant dark:text-tertiary-fixed-dim uppercase tracking-wider">
+                  High &amp; Critical Risk
+                </span>
+                <div className="text-3xl font-bold text-rose-600 dark:text-rose-400 mt-1">
+                  {(severityCounts.CRITICAL || 0) + (severityCounts.HIGH || 0)}
+                </div>
+                <span className="text-[11px] text-rose-600 dark:text-rose-400">
+                  {severityCounts.CRITICAL || 0} critical · {severityCounts.HIGH || 0} high
+                </span>
+              </div>
+              <div className="p-space-md rounded-xl bg-surface-container-lowest dark:bg-tertiary border border-outline-variant/50 shadow-xs">
+                <span className="font-label-sm text-[11px] font-bold text-on-surface-variant dark:text-tertiary-fixed-dim uppercase tracking-wider">
+                  Counseling Sessions
+                </span>
+                <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+                  {counselingAnalytics.totalBooked}
+                </div>
+                <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                  {counselingAnalytics.completedCount} completed ({counselingAnalytics.completionRate}%)
+                </span>
+              </div>
+              <div className="p-space-md rounded-xl bg-surface-container-lowest dark:bg-tertiary border border-outline-variant/50 shadow-xs">
+                <span className="font-label-sm text-[11px] font-bold text-on-surface-variant dark:text-tertiary-fixed-dim uppercase tracking-wider">
+                  Active Treating Clinicians
+                </span>
+                <div className="text-3xl font-bold text-primary dark:text-primary-fixed-dim mt-1">
+                  {counselingAnalytics.uniqueDoctorsActive}
+                </div>
+                <span className="text-[11px] text-on-surface-variant dark:text-tertiary-fixed-dim">
+                  Supporting {counselingAnalytics.uniqueStudentsTreated} students
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+              {[
+                {
+                  to: '/dashboard/counseling',
+                  icon: 'medical_services',
+                  title: 'Clinical Counseling & Treatment Analytics',
+                  desc: 'Track 25-minute appointments, completion velocity, treating clinicians, and anonymized students treated.',
+                  stat: `${counselingAnalytics.totalBooked} Sessions`,
+                },
+                {
+                  to: '/dashboard/well-being',
+                  icon: 'monitoring',
+                  title: 'Well-being Charts & Cohort Trends',
+                  desc: 'Inspect Severity Donut, Care Funnel, PHQ-9/GAD-7/PSS-10 radial gauges, and monthly trends.',
+                  stat: `${totalAssessments} Assessments`,
+                },
+                {
+                  to: '/dashboard/reports',
+                  icon: 'summarize',
+                  title: 'Executive Health Insights & AI Summary',
+                  desc: 'Review cohort executive highlights and generate on-demand Gemini organizational health insights.',
+                  stat: `${(analytics?.aiBulletPoints || []).length} Insights`,
+                },
+                {
+                  to: '/dashboard/screenings',
+                  icon: 'folder_shared',
+                  title: 'Anonymized Student Profiles & Screenings',
+                  desc: 'Search Zero-PII anonymousId records, severity tiers, doctor status, and longitudinal trajectories.',
+                  stat: `${distinctAdminProfiles.length} Profiles`,
+                },
+              ].map((card) => (
+                <Link
+                  key={card.to}
+                  to={card.to}
+                  className="p-space-lg rounded-xl bg-surface-container-lowest dark:bg-tertiary border border-outline-variant/60 hover:border-primary/60 shadow-xs hover:shadow-md transition-all flex items-start justify-between gap-4 group"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-primary/10 dark:bg-primary/20 text-primary dark:text-primary-fixed-dim flex items-center justify-center shrink-0">
+                      <span className="material-symbols-outlined text-[22px]">{card.icon}</span>
+                    </div>
+                    <div>
+                      <h3 className="font-title-sm text-sm font-bold text-on-surface dark:text-inverse-on-surface group-hover:text-primary dark:group-hover:text-primary-fixed-dim transition-colors">
+                        {card.title}
+                      </h3>
+                      <p className="font-body-sm text-xs text-on-surface-variant dark:text-tertiary-fixed-dim mt-1">
+                        {card.desc}
+                      </p>
+                      <span className="inline-block mt-2 text-[11px] font-semibold text-primary dark:text-primary-fixed-dim">
+                        {card.stat} → Open Page
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* ========================================================================= */}
         {/* COUNSELING & CLINICAL CARE ANALYTICS (Treated Doctors & Students)         */}
         {/* ========================================================================= */}
+        {validPage === 'counseling' && (
         <section
           id="counseling-treatment"
           className="bg-surface-container-lowest dark:bg-tertiary rounded-xl p-space-lg shadow-sm flex flex-col gap-space-lg"
@@ -1079,8 +1224,10 @@ export default function AdminDashboard() {
             </div>
           )}
         </section>
+        )}
 
         {/* Pictorial Analytics & Visual Intelligence Section */}
+        {validPage === 'well-being' && (
         <section id="well-being" className="flex flex-col gap-space-lg">
           {/* Top Row: Severity Donut & Care Velocity Funnel */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-lg">
@@ -1190,447 +1337,10 @@ export default function AdminDashboard() {
             </div>
           </div>
         </section>
-
-        {/* ========================================================================= */}
-        {/* COUNSELING & CLINICAL CARE ANALYTICS (Treated Doctors & Students)         */}
-        {/* ========================================================================= */}
-        <section
-          id="counseling-treatment"
-          className="bg-surface-container-lowest dark:bg-tertiary rounded-xl p-space-lg shadow-sm flex flex-col gap-space-lg"
-        >
-          {/* Section Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-space-md pb-space-xs border-b border-outline-variant/40">
-            <div className="flex flex-col gap-space-xs">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary dark:text-primary-fixed-dim text-[24px]">
-                  medical_services
-                </span>
-                <h2 className="font-headline-md text-headline-md text-on-surface dark:text-inverse-on-surface">
-                  Clinical Counseling &amp; Treatment Analytics
-                </h2>
-              </div>
-              <p className="font-body-sm text-body-sm text-on-surface-variant dark:text-tertiary-fixed-dim">
-                Tracking 25-minute institutional consultations between 5:00 PM and 8:00 PM across active students and clinicians.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary dark:text-primary-fixed-dim border border-primary/20">
-                Institutional Care Pipeline
-              </span>
-            </div>
-          </div>
-
-          {/* Pictorial Counseling Intelligence & KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-space-md">
-            <div className="p-space-md rounded-xl bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 shadow-xs flex flex-col justify-between">
-              <span className="font-label-sm text-[11px] font-bold text-on-surface-variant dark:text-tertiary-fixed-dim uppercase tracking-wider">
-                Total Booked
-              </span>
-              <div className="flex items-baseline gap-1 mt-1">
-                <span className="font-headline-lg text-3xl font-bold text-on-surface dark:text-inverse-on-surface">
-                  {counselingAnalytics.totalBooked}
-                </span>
-                <span className="text-xs text-on-surface-variant">Sessions</span>
-              </div>
-              <span className="text-[10px] text-on-surface-variant mt-1">All counseling requests</span>
-            </div>
-
-            <div className="p-space-md rounded-xl bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 shadow-xs flex flex-col justify-between">
-              <span className="font-label-sm text-[11px] font-bold text-on-surface-variant dark:text-tertiary-fixed-dim uppercase tracking-wider">
-                Completed Care
-              </span>
-              <div className="flex items-baseline gap-1 mt-1">
-                <span className="font-headline-lg text-3xl font-bold text-emerald-600 dark:text-emerald-400">
-                  {counselingAnalytics.completedCount}
-                </span>
-                <span className="text-xs text-on-surface-variant font-bold">
-                  ({counselingAnalytics.completionRate}%)
-                </span>
-              </div>
-              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1">Consultations finalized</span>
-            </div>
-
-            <div className="p-space-md rounded-xl bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 shadow-xs flex flex-col justify-between">
-              <span className="font-label-sm text-[11px] font-bold text-on-surface-variant dark:text-tertiary-fixed-dim uppercase tracking-wider">
-                Students Treated
-              </span>
-              <div className="flex items-baseline gap-1 mt-1">
-                <span className="font-headline-lg text-3xl font-bold text-primary dark:text-primary-fixed-dim">
-                  {counselingAnalytics.uniqueStudentsTreated}
-                </span>
-                <span className="text-xs text-on-surface-variant">Cohorts</span>
-              </div>
-              <span className="text-[10px] text-primary dark:text-primary-fixed-dim mt-1">Received counseling</span>
-            </div>
-
-            <div className="p-space-md rounded-xl bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 shadow-xs flex flex-col justify-between">
-              <span className="font-label-sm text-[11px] font-bold text-on-surface-variant dark:text-tertiary-fixed-dim uppercase tracking-wider">
-                Treating Doctors
-              </span>
-              <div className="flex items-baseline gap-1 mt-1">
-                <span className="font-headline-lg text-3xl font-bold text-on-surface dark:text-inverse-on-surface">
-                  {counselingAnalytics.uniqueDoctorsActive}
-                </span>
-                <span className="text-xs text-on-surface-variant">Active</span>
-              </div>
-              <span className="text-[10px] text-on-surface-variant mt-1">Treated ≥ 1 student</span>
-            </div>
-          </div>
-
-          {/* Pictorial Breakdown Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-space-lg">
-            {/* Status Breakdown Pictorial Progress */}
-            <div className="p-space-md rounded-xl bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 flex flex-col justify-between gap-space-sm">
-              <div className="flex items-center justify-between">
-                <span className="font-label-lg text-xs font-bold text-on-surface dark:text-inverse-on-surface flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[18px] text-primary dark:text-primary-fixed-dim">donut_small</span>
-                  <span>Session Outcome &amp; Status Funnel</span>
-                </span>
-                <span className="text-xs font-mono font-bold text-on-surface dark:text-inverse-on-surface">
-                  {counselingAnalytics.totalBooked} Total
-                </span>
-              </div>
-
-              {/* Multi-segment pictorial bar */}
-              <div className="w-full h-3 rounded-full bg-surface-container-high overflow-hidden flex my-2">
-                <div
-                  className="h-full bg-emerald-500 transition-all duration-300"
-                  style={{
-                    width: `${counselingAnalytics.totalBooked > 0 ? (counselingAnalytics.completedCount / counselingAnalytics.totalBooked) * 100 : 0}%`,
-                  }}
-                  title={`Completed: ${counselingAnalytics.completedCount}`}
-                />
-                <div
-                  className="h-full bg-blue-500 transition-all duration-300"
-                  style={{
-                    width: `${counselingAnalytics.totalBooked > 0 ? (counselingAnalytics.scheduledCount / counselingAnalytics.totalBooked) * 100 : 0}%`,
-                  }}
-                  title={`Scheduled: ${counselingAnalytics.scheduledCount}`}
-                />
-                <div
-                  className="h-full bg-neutral-400 transition-all duration-300"
-                  style={{
-                    width: `${counselingAnalytics.totalBooked > 0 ? (counselingAnalytics.cancelledCount / counselingAnalytics.totalBooked) * 100 : 0}%`,
-                  }}
-                  title={`Cancelled: ${counselingAnalytics.cancelledCount}`}
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="p-2 rounded-lg bg-surface-container-lowest dark:bg-tertiary">
-                  <span className="text-[10px] text-on-surface-variant block">Completed</span>
-                  <strong className="text-emerald-600 dark:text-emerald-400">{counselingAnalytics.completedCount}</strong>
-                </div>
-                <div className="p-2 rounded-lg bg-surface-container-lowest dark:bg-tertiary">
-                  <span className="text-[10px] text-on-surface-variant block">Scheduled</span>
-                  <strong className="text-blue-600 dark:text-blue-400">{counselingAnalytics.scheduledCount}</strong>
-                </div>
-                <div className="p-2 rounded-lg bg-surface-container-lowest dark:bg-tertiary">
-                  <span className="text-[10px] text-on-surface-variant block">Cancelled</span>
-                  <strong className="text-neutral-500">{counselingAnalytics.cancelledCount}</strong>
-                </div>
-              </div>
-            </div>
-
-            {/* Care Initiation Architecture Pictorial Comparison */}
-            <div className="p-space-md rounded-xl bg-surface-container-low dark:bg-surface-container border border-outline-variant/50 flex flex-col justify-between gap-space-sm">
-              <div className="flex items-center justify-between">
-                <span className="font-label-lg text-xs font-bold text-on-surface dark:text-inverse-on-surface flex items-center gap-1.5">
-                  <span className="material-symbols-outlined text-[18px] text-rose-500">crisis_alert</span>
-                  <span>Session Initiation Architecture</span>
-                </span>
-                <span className="text-xs text-on-surface-variant">Triage Balance</span>
-              </div>
-
-              {/* Progress comparison */}
-              <div className="flex flex-col gap-2 my-1">
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-rose-600 dark:text-rose-400 font-semibold flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[14px]">emergency</span>
-                      <span>Doctor-Initiated (Mandatory Triage)</span>
-                    </span>
-                    <strong className="font-mono">{counselingAnalytics.doctorInitiatedCount}</strong>
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
-                    <div
-                      className="h-full bg-rose-500 transition-all duration-300"
-                      style={{
-                        width: `${counselingAnalytics.totalBooked > 0 ? (counselingAnalytics.doctorInitiatedCount / counselingAnalytics.totalBooked) * 100 : 0}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-primary dark:text-primary-fixed-dim font-semibold flex items-center gap-1">
-                      <span className="material-symbols-outlined text-[14px]">person</span>
-                      <span>Student Self-Service Requested</span>
-                    </span>
-                    <strong className="font-mono">{counselingAnalytics.studentInitiatedCount}</strong>
-                  </div>
-                  <div className="w-full h-2 rounded-full bg-surface-container-high overflow-hidden">
-                    <div
-                      className="h-full bg-primary transition-all duration-300"
-                      style={{
-                        width: `${counselingAnalytics.totalBooked > 0 ? (counselingAnalytics.studentInitiatedCount / counselingAnalytics.totalBooked) * 100 : 0}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <span className="text-[11px] text-on-surface-variant">
-                {counselingAnalytics.doctorInitiatedCount > 0
-                  ? `${counselingAnalytics.doctorInitiatedCount} critical de-escalation appointments enforced by assigned doctors.`
-                  : 'Proactive student uptake with no emergency mandates currently required.'}
-              </span>
-            </div>
-          </div>
-
-          {/* Tab Switcher & Search Bar for Lists */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-space-md pt-space-xs border-t border-outline-variant/40">
-            {/* View Toggle */}
-            <div className="flex items-center rounded-lg border border-outline-variant p-0.5 bg-surface-container-low dark:bg-surface-container shrink-0">
-              <button
-                type="button"
-                onClick={() => setTreatmentView('doctors')}
-                className={`px-3 py-1.5 rounded-md font-label-sm text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  treatmentView === 'doctors'
-                    ? 'bg-surface-container-lowest dark:bg-tertiary text-stone-900 dark:text-white font-bold shadow-sm'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[16px]">stethoscope</span>
-                <span>Active Clinicians (Treated ≥ 1 Student) ({treatedDoctors.length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setTreatmentView('students')}
-                className={`px-3 py-1.5 rounded-md font-label-sm text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  treatmentView === 'students'
-                    ? 'bg-surface-container-lowest dark:bg-tertiary text-stone-900 dark:text-white font-bold shadow-sm'
-                    : 'text-on-surface-variant hover:text-on-surface'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[16px]">groups_2</span>
-                <span>Treated Students Cohort ({treatedStudents.length})</span>
-              </button>
-            </div>
-
-            {/* Search Input */}
-            <div className="relative max-w-xs w-full">
-              <span className="material-symbols-outlined absolute left-3 top-2 text-[18px] text-outline">
-                search
-              </span>
-              <input
-                type="text"
-                value={treatmentSearch}
-                onChange={(e) => setTreatmentSearch(e.target.value)}
-                placeholder={
-                  treatmentView === 'doctors'
-                    ? 'Search by Doctor Name or Email...'
-                    : 'Search by Student ID or Doctor...'
-                }
-                className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-outline-variant bg-surface dark:bg-surface-container text-xs text-on-surface dark:text-inverse-on-surface focus:outline-none focus:border-primary"
-              />
-              {treatmentSearch && (
-                <button
-                  type="button"
-                  onClick={() => setTreatmentSearch('')}
-                  className="absolute right-2.5 top-2 text-on-surface-variant hover:text-on-surface"
-                >
-                  <span className="material-symbols-outlined text-[16px]">close</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* List 1: Doctors who have treated at least 1 student */}
-          {treatmentView === 'doctors' ? (
-            <div className="overflow-x-auto">
-              {filteredTreatedDoctors.length === 0 ? (
-                <div className="p-space-lg text-center border border-dashed border-outline-variant rounded-xl flex flex-col items-center gap-1">
-                  <span className="material-symbols-outlined text-outline text-[32px]">medical_services</span>
-                  <span className="font-label-sm text-xs font-semibold text-on-surface dark:text-inverse-on-surface">
-                    No doctors currently meet the &quot;treated ≥ 1 student&quot; threshold
-                  </span>
-                  <p className="font-body-sm text-[11px] text-on-surface-variant">
-                    As assigned clinicians complete 25-minute consultation slots, their caseload records and metrics will populate here.
-                  </p>
-                </div>
-              ) : (
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-surface-container-low dark:bg-on-primary-fixed text-on-surface-variant uppercase font-mono text-[10px]">
-                      <th className="py-2.5 px-3 rounded-l-lg">Clinician Name &amp; Contact</th>
-                      <th className="py-2.5 px-3">Unique Students Treated</th>
-                      <th className="py-2.5 px-3">Completed Sessions</th>
-                      <th className="py-2.5 px-3">Scheduled Ahead</th>
-                      <th className="py-2.5 px-3">Last Active Consultation</th>
-                      <th className="py-2.5 px-3 rounded-r-lg text-right">Caseload Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant/30 font-body-sm">
-                    {filteredTreatedDoctors.map((doc) => (
-                      <tr key={doc.doctorId} className="hover:bg-surface-container-low/50 transition-colors">
-                        <td className="py-3 px-3">
-                          <div className="font-bold text-on-surface dark:text-inverse-on-surface flex items-center gap-1.5">
-                            <span className="w-6 h-6 rounded-full bg-primary/10 text-primary dark:text-primary-fixed-dim flex items-center justify-center font-bold text-[11px]">
-                              Dr
-                            </span>
-                            <span>{doc.fullName}</span>
-                          </div>
-                          <span className="text-[11px] text-on-surface-variant pl-7 block">
-                            {doc.email}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3">
-                          <span className="font-bold text-on-surface dark:text-inverse-on-surface">
-                            {doc.uniqueStudentsCount}
-                          </span>
-                          <span className="text-[11px] text-on-surface-variant ml-1">
-                            {doc.uniqueStudentsCount === 1 ? 'student' : 'students'}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3">
-                          <span className="px-2.5 py-1 rounded-full font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30">
-                            {doc.completedSessions} Completed
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3 font-mono">
-                          {doc.scheduledSessions} upcoming
-                        </td>
-
-                        <td className="py-3 px-3 text-on-surface-variant">
-                          <div>{doc.lastSessionDate || '—'}</div>
-                          {doc.lastSlot && (
-                            <span className="text-[10px] font-mono text-primary dark:text-primary-fixed-dim">
-                              {doc.lastSlot}
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-3 text-right">
-                          <span className="px-2.5 py-1 rounded-full font-label-sm text-[10px] font-bold bg-primary-fixed text-on-primary-fixed dark:text-on-primary-container">
-                            Active Caregiver
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          ) : (
-            /* List 2: Students who have received treatment / counseling */
-            <div className="overflow-x-auto">
-              {filteredTreatedStudents.length === 0 ? (
-                <div className="p-space-lg text-center border border-dashed border-outline-variant rounded-xl flex flex-col items-center gap-1">
-                  <span className="material-symbols-outlined text-outline text-[32px]">group_off</span>
-                  <span className="font-label-sm text-xs font-semibold text-on-surface dark:text-inverse-on-surface">
-                    No student counseling records found
-                  </span>
-                  <p className="font-body-sm text-[11px] text-on-surface-variant">
-                    Students will appear in this cohort once they have attended or scheduled counseling with assigned doctors.
-                  </p>
-                </div>
-              ) : (
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-surface-container-low dark:bg-on-primary-fixed text-on-surface-variant uppercase font-mono text-[10px]">
-                      <th className="py-2.5 px-3 rounded-l-lg">Student Profile (Zero-PII)</th>
-                      <th className="py-2.5 px-3">Severity Tier</th>
-                      <th className="py-2.5 px-3">Completed Sessions</th>
-                      <th className="py-2.5 px-3">Total Booked</th>
-                      <th className="py-2.5 px-3">Treating Clinicians</th>
-                      <th className="py-2.5 px-3">Last Session Date</th>
-                      <th className="py-2.5 px-3 rounded-r-lg text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant/30 font-body-sm">
-                    {filteredTreatedStudents.map((s) => (
-                      <tr key={s.anonymousId} className="hover:bg-surface-container-low/50 transition-colors">
-                        <td className="py-3 px-3">
-                          <span className="font-mono font-bold text-primary dark:text-primary-fixed-dim block">
-                            {s.anonymousId}
-                          </span>
-                          <span className="text-[10px] text-on-surface-variant">
-                            Anonymized Student Profile
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3">
-                          <span
-                            className={`font-label-sm text-[11px] px-2.5 py-0.5 rounded font-semibold ${
-                              SEVERITY_BADGE_MAP[s.severityTier] || ''
-                            }`}
-                          >
-                            {s.severityTier}
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3">
-                          <span className="px-2.5 py-1 rounded-full font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/15 border border-emerald-500/30">
-                            {s.completedSessions} Completed
-                          </span>
-                        </td>
-
-                        <td className="py-3 px-3 font-mono">
-                          {s.totalSessions} Total
-                        </td>
-
-                        <td className="py-3 px-3">
-                          <div className="flex flex-wrap gap-1">
-                            {s.doctorsInvolved.length > 0 ? (
-                              s.doctorsInvolved.map((docName, idx) => (
-                                <span
-                                  key={idx}
-                                  className="px-2 py-0.5 rounded bg-surface-container-high dark:bg-surface-container text-[11px] font-medium"
-                                >
-                                  Dr. {docName}
-                                </span>
-                              ))
-                            ) : (
-                              <span className="text-on-surface-variant">—</span>
-                            )}
-                          </div>
-                        </td>
-
-                        <td className="py-3 px-3 text-on-surface-variant">
-                          <div>{s.lastSessionDate || '—'}</div>
-                          {s.lastSlot && (
-                            <span className="text-[10px] font-mono text-primary dark:text-primary-fixed-dim">
-                              {s.lastSlot}
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-3 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => loadAdminPatientHistory(s.anonymousId)}
-                            className="px-2.5 py-1 rounded-lg bg-surface-container-high dark:bg-surface-container hover:bg-surface-container-highest text-primary dark:text-primary-fixed-dim font-label-sm text-xs font-semibold cursor-pointer"
-                          >
-                            Inspect History
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-        </section>
+        )}
 
         {/* AI Executive Summary */}
+        {validPage === 'reports' && (
         <section
           id="reports"
           className="bg-surface-container-low dark:bg-tertiary rounded-xl p-space-lg lg:p-space-xl shadow-sm flex flex-col gap-space-lg transition-colors"
@@ -1689,8 +1399,10 @@ export default function AdminDashboard() {
             </div>
           )}
         </section>
+        )}
 
         {/* Anonymized Profiles & Screening Management */}
+        {validPage === 'screenings' && (
         <section
           id="screenings"
           className="bg-surface-container-lowest dark:bg-tertiary rounded-xl p-space-lg shadow-sm flex flex-col gap-space-lg"
@@ -1964,6 +1676,7 @@ export default function AdminDashboard() {
             </div>
           )}
         </section>
+        )}
 
         {/* Anonymous Patient Longitudinal History Modal for Admin */}
         {activeAdminPatientModal && (

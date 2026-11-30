@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const connectDB = require('./config/db');
+const { startNotificationScheduler } = require('./services/notification.service');
 const authRoutes = require('./routes/auth.routes');
 const userRoutes = require('./routes/user.routes');
 const adminRoutes = require('./routes/admin.routes');
@@ -10,6 +11,7 @@ const appointmentRoutes = require('./routes/appointment.routes');
 const googleRoutes = require('./routes/google.routes');
 const messageRoutes = require('./routes/message.routes');
 const profileRoutes = require('./routes/profile.routes');
+const notificationRoutes = require('./routes/notification.routes');
 
 const app = express();
 
@@ -23,8 +25,10 @@ app.use('/api/appointments', appointmentRoutes);
 app.use('/api/google', googleRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/profile', profileRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 connectDB();
+startNotificationScheduler();
 
 app.get('/health', (req, res) => {
     res.json({ status: 'ok', message: 'DPIS Backend is running' });

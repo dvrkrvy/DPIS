@@ -34,6 +34,30 @@ const userIdentitySchema = new mongoose.Schema(
             unique: true, 
             default: () => `USR_${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
         },
+        lastSeenAt: {
+            type: Date,
+            default: null,
+        },
+        notifications: {
+            emailEnabled: { type: Boolean, default: true },
+            telegramEnabled: { type: Boolean, default: true },
+            telegramChatId: { type: String, trim: true, default: '' },
+            telegramUsername: { type: String, trim: true, default: '' },
+            telegramLinkCode: { type: String, trim: true, default: '' },
+            browserPushEnabled: { type: Boolean, default: true },
+        },
+        pushSubscriptions: [
+            {
+                endpoint: { type: String, required: true },
+                expirationTime: { type: Number, default: null },
+                keys: {
+                    p256dh: { type: String, required: true },
+                    auth: { type: String, required: true },
+                },
+                userAgent: { type: String, default: '' },
+                createdAt: { type: Date, default: Date.now },
+            },
+        ],
         profile: {
             avatarUrl: { type: String, default: '' },
             age: { type: Number, min: 13, max: 120, default: null },

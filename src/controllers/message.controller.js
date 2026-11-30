@@ -3,6 +3,7 @@ const Appointment = require('../models/Appointment');
 const Assessment = require('../models/Assessment');
 const Message = require('../models/Message');
 const UserIdentity = require('../models/UserIdentity');
+const { notifyUserIfOffline } = require('../services/notification.service');
 
 const getCriticalStudentIds = async (studentIds) => {
     if (!studentIds.length) return new Set();
@@ -60,12 +61,21 @@ const getThreads = async (req, res) => {
                         lastSessionDate: appt.date,
                         lastSessionSlot: appt.slot,
                         hasUpcomingSession: false,
+                        upcomingAppointment: null,
                     });
                 }
                 const entry = doctorMap.get(key);
                 entry.sessionCount += 1;
                 if (appt.status === 'SCHEDULED' || appt.status === 'RESCHEDULED') {
                     entry.hasUpcomingSession = true;
+                    entry.upcomingAppointment = {
+                        _id: appt._id,
+                        date: appt.date,
+                        slot: appt.slot,
+                        status: appt.status,
+                        meetingStatus: appt.meetingStatus || 'NOT_STARTED',
+                        meetingLink: appt.meetingLink || '',
+                    };
                 }
             }
 
@@ -130,12 +140,21 @@ const getThreads = async (req, res) => {
                         lastSessionDate: appt.date,
                         lastSessionSlot: appt.slot,
                         hasUpcomingSession: false,
+                        upcomingAppointment: null,
                     });
                 }
                 const entry = studentMap.get(key);
                 entry.sessionCount += 1;
                 if (appt.status === 'SCHEDULED' || appt.status === 'RESCHEDULED') {
                     entry.hasUpcomingSession = true;
+                    entry.upcomingAppointment = {
+                        _id: appt._id,
+                        date: appt.date,
+                        slot: appt.slot,
+                        status: appt.status,
+                        meetingStatus: appt.meetingStatus || 'NOT_STARTED',
+                        meetingLink: appt.meetingLink || '',
+                    };
                 }
             }
 
@@ -284,6 +303,33 @@ const sendMessage = async (req, res) => {
             readByStudent: role === 'USER',
             readByDoctor: role === 'DOCTOR',
         });
+
+        // Dispatch Email / Telegram / Browser Push alert if the recipient is offline
+        if (role === 'DOCTOR') {
+            const doc = await UserIdentity.findById(doctorId).select('fullName').lean();
+            const docLabel = doc?.fullName ? `Dr. ${doc.fullName}` : 'your DPIS clinician';
+            notifyUserIfOffline({
+                userId: studentId,
+                category: 'MESSAGE',
+                title: 'New Confidential Message in DPIS',
+                body: `${docLabel} sent you a confidential message. Open the DPIS portal to view and reply.`,
+            }).then((notifRes) => {
+                if (notifRes?.dispatched) {
+                    Message.updateOne({ _id: msg._id }, { $set: { offlineNotifiedAt: new Date() } }).catch(() => {});
+                }
+            });
+        } else {
+            notifyUserIfOffline({
+                userId: doctorId,
+                category: 'MESSAGE',
+                title: 'New Student Message in DPIS',
+                body: `Student ${relationship.anonymousId} sent you a confidential message. Open the DPIS portal to respond.`,
+            }).then((notifRes) => {
+                if (notifRes?.dispatched) {
+                    Message.updateOne({ _id: msg._id }, { $set: { offlineNotifiedAt: new Date() } }).catch(() => {});
+                }
+            });
+        }
 
         return res.status(201).json({
             message: {

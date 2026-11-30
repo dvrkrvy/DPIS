@@ -14,10 +14,11 @@ const LANDING_NAV_ITEMS = [
 ];
 
 const ADMIN_NAV_ITEMS = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'screenings', label: 'Screenings' },
-  { id: 'well-being', label: 'Well-being' },
-  { id: 'reports', label: 'Reports' },
+  { id: 'overview', label: 'Overview', path: '/dashboard/overview' },
+  { id: 'counseling', label: 'Counseling', path: '/dashboard/counseling' },
+  { id: 'well-being', label: 'Well-being', path: '/dashboard/well-being' },
+  { id: 'reports', label: 'Reports', path: '/dashboard/reports' },
+  { id: 'screenings', label: 'Screenings', path: '/dashboard/screenings' },
 ];
 
 export default function Navbar() {
@@ -82,7 +83,7 @@ export default function Navbar() {
 
   const isLanding = location.pathname === '/';
   const isAdminDashboard =
-    isAuthenticated && user?.role === 'ADMIN' && location.pathname === '/dashboard';
+    isAuthenticated && user?.role === 'ADMIN' && location.pathname.startsWith('/dashboard');
 
   const navItems = isAdminDashboard ? ADMIN_NAV_ITEMS : LANDING_NAV_ITEMS;
 
@@ -132,7 +133,26 @@ export default function Navbar() {
 
         <nav className="hidden md:flex items-center gap-space-xs lg:gap-space-md">
           {navItems.map((item) => {
-            const isActive = (isLanding || isAdminDashboard) && activeSection === item.id;
+            if (isAdminDashboard) {
+              const currentAdminSection = location.pathname.replace(/^\/dashboard\/?/, '') || 'overview';
+              const isActive = currentAdminSection === item.id;
+              return (
+                <Link
+                  key={item.id}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={
+                    isActive
+                      ? 'font-label-lg px-space-md py-space-sm transition-colors bg-primary-fixed dark:bg-primary-container text-stone-900 dark:text-white border border-primary/40 dark:border-primary-fixed-dim/40 font-semibold rounded-lg'
+                      : 'font-label-lg text-label-lg text-on-surface-variant dark:text-tertiary-fixed-dim hover:bg-surface-container-high dark:hover:bg-tertiary hover:text-on-surface dark:hover:text-inverse-on-surface px-space-md py-space-sm rounded-lg transition-colors'
+                  }
+                  to={item.path}
+                >
+                  {item.label}
+                </Link>
+              );
+            }
+
+            const isActive = isLanding && activeSection === item.id;
             return (
               <a
                 key={item.id}

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import Footer from './components/Footer';
 import Navbar from './components/Navbar';
 import { useAuth } from './context/AuthContext';
@@ -11,12 +11,14 @@ import UserDashboard from './pages/UserDashboard';
 
 function RoleDashboard() {
   const { isAuthenticated, user } = useAuth();
+  const { section } = useParams();
 
   if (!isAuthenticated) {
     return <Navigate replace to="/login" />;
   }
 
-  if (user?.role === 'ADMIN') return <AdminDashboard />;
+  if (user?.role === 'ADMIN') return <AdminDashboard activePage={section || 'overview'} />;
+  if (section) return <Navigate replace to="/dashboard" />;
   if (user?.role === 'DOCTOR') return <DoctorDashboard />;
   return <UserDashboard />;
 }
@@ -38,6 +40,7 @@ export default function App() {
           <Route path="/login" element={<SignInPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/dashboard" element={<RoleDashboard />} />
+          <Route path="/dashboard/:section" element={<RoleDashboard />} />
           <Route path="*" element={<Navigate replace to="/" />} />
         </Routes>
       </main>

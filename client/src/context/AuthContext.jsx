@@ -30,6 +30,9 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    if (localStorage.getItem('dpis_token')) {
+      authApi.logout().catch(() => {});
+    }
     localStorage.removeItem('dpis_token');
     localStorage.removeItem('dpis_user');
     setToken(null);
