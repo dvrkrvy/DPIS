@@ -1,4 +1,8 @@
-const API_BASE = import.meta.env.VITE_API_URL || '';
+const RAW_API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const API_BASE =
+  RAW_API_BASE && !/^https?:\/\//i.test(RAW_API_BASE)
+    ? `https://${RAW_API_BASE}`
+    : RAW_API_BASE;
 
 const getToken = () => localStorage.getItem('dpis_token');
 
@@ -13,16 +17,33 @@ async function request(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
-
-  let data = null;
+  let response;
   try {
-    data = await response.json();
-  } catch {
-    data = null;
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+  } catch (networkErr) {
+    throw new Error(
+      `Cannot reach backend API${API_BASE ? ` (${API_BASE})` : ''}. If hosted on Render free tier, wait ~30s for wake-up and retry.`
+    );
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  let data = null;
+  if (contentType.includes('application/json')) {
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+  } else {
+    const text = await response.text().catch(() => '');
+    if (text && /^\s*<!doctype html|^\s*<html/i.test(text)) {
+      throw new Error(
+        'API request returned HTML instead of JSON. Ensure VITE_API_URL points to your Render backend URL in Vercel Environment Variables and redeploy.'
+      );
+    }
   }
 
   if (!response.ok) {

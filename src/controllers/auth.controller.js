@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const UserIdentity = require('../models/UserIdentity');
 const Organization = require('../models/Organization');
 const { normalizeEmailDomain } = require('../utils/domain');
@@ -7,6 +8,11 @@ const { markUserOffline } = require('../utils/presence');
 
 const register = async (req, res) => {
     try {
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({
+                message: 'Database is still connecting or unavailable. Check MONGO_URI and MongoDB Atlas IP whitelist (0.0.0.0/0).',
+            });
+        }
         const { email, password, fullName, role, orgId, inviteCode, emailNotifications } = req.body;
 
         if (!email || !password || !fullName) {
@@ -110,6 +116,15 @@ const register = async (req, res) => {
 
 const login = async (req, res) => {
     try {
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({
+                message: 'Database is still connecting or unavailable. Check MONGO_URI and MongoDB Atlas IP whitelist (0.0.0.0/0).',
+            });
+        }
+        if (!process.env.JWT_SECRET) {
+            return res.status(500).json({ message: 'Server configuration error: JWT_SECRET is missing' });
+        }
+
         const { email, password } = req.body;
 
         if (!email || !password) {
